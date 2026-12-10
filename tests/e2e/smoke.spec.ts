@@ -7,12 +7,22 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("loads a complete demo workspace without Supabase credentials", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "A blood donor is closer than you think." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Donor profile", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Patient profile", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Coordinator workspace" }).click();
   await expect(page.getByRole("heading", { name: "Coordinator dashboard" })).toBeVisible();
-  await expect(page.getByText("Open requests")).toBeVisible();
-  await expect(page.getByText("Amina Khan")).toHaveCount(0);
-  await page.getByRole("button", { name: "Donors" }).click();
+  await page.getByRole("button", { name: "Donors", exact: true }).click();
   await expect(page.getByText("Amina Khan")).toBeVisible();
   await expect(page.getByText("Saad Ali")).toBeVisible();
+});
+
+test("main page opens donor and patient profile forms", async ({ page }) => {
+  await page.getByRole("button", { name: "Donor profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add donor" })).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Patient profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add recurring patient" })).toBeVisible();
 });
 
 test("creates a request, simulates a donor reply, and records a donation", async ({ page }) => {
