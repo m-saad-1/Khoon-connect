@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+supabase/.temp/
+.env*
+!.env.example
+*.tsbuildinfo
+npm-debug.log*
