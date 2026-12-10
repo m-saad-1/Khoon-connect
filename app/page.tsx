@@ -1,179 +1,161 @@
-import Link from "next/link";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  Droplets,
-  HeartHandshake,
-  MapPin,
-  Radio,
-  Sparkles,
-} from "lucide-react";
-import { getServerSupabase } from "@/lib/supabase/server";
+"use client";
 
-const steps = [
-  {
-    number: "01",
-    title: "Share the request",
-    detail: "Paste a WhatsApp message in English, Urdu, or Roman Urdu.",
-    icon: Sparkles,
-  },
-  {
-    number: "02",
-    title: "Confirm the details",
-    detail: "Review and edit the parsed blood group, hospital, units, and time.",
-    icon: CheckCircle2,
-  },
-  {
-    number: "03",
-    title: "Agent finds donors",
-    detail: "Compatible, eligible donors are ranked and contacted in waves.",
-    icon: MapPin,
-  },
-  {
-    number: "04",
-    title: "Confirm & coordinate",
-    detail: "Escalation continues automatically until enough donors respond.",
-    icon: HeartHandshake,
-  },
-];
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Activity, ArrowDownToLine, Check, Droplets, Heart, MapPin, Plus, Trash2, Users } from "lucide-react";
 
-export default async function HomePage() {
-  const supabase = await getServerSupabase();
-  let stats = { donors: 0, fulfilled: 0, avg_minutes_to_confirm: 0 };
-  let statsReady = false;
-  if (supabase) {
-    const result = await supabase.rpc("get_public_stats");
-    if (!result.error && result.data?.[0]) {
-      stats = result.data[0];
-      statsReady = true;
+type BloodGroup = "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
+type RequestItem = {
+  id: string;
+  patient: string;
+  bloodGroup: BloodGroup;
+  units: number;
+  hospital: string;
+  contact: string;
+  createdAt: string;
+  fulfilled: boolean;
+};
+type Donor = { id: string; name: string; bloodGroup: BloodGroup; area: string; contact: string };
+
+const STORAGE_KEY = "khoon-connect-local-v1";
+const groups: BloodGroup[] = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const fieldClass = "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100";
+
+export default function HomePage() {
+  const [requests, setRequests] = useState<RequestItem[]>([]);
+  const [donors, setDonors] = useState<Donor[]>([]);
+  const [tab, setTab] = useState<"requests" | "donors">("requests");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const data = JSON.parse(saved) as { requests?: RequestItem[]; donors?: Donor[] };
+        setRequests(Array.isArray(data.requests) ? data.requests : []);
+        setDonors(Array.isArray(data.donors) ? data.donors : []);
+      }
+    } catch {
+      localStorage.removeItem(STORAGE_KEY);
     }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (ready) localStorage.setItem(STORAGE_KEY, JSON.stringify({ requests, donors }));
+  }, [ready, requests, donors]);
+
+  const openCount = useMemo(() => requests.filter((item) => !item.fulfilled).length, [requests]);
+
+  function addRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const request: RequestItem = {
+      id: crypto.randomUUID(),
+      patient: String(form.get("patient")).trim(),
+      bloodGroup: form.get("bloodGroup") as BloodGroup,
+      units: Number(form.get("units")),
+      hospital: String(form.get("hospital")).trim(),
+      contact: String(form.get("contact")).trim(),
+      createdAt: new Date().toISOString(),
+      fulfilled: false,
+    };
+    setRequests((items) => [request, ...items]);
+    event.currentTarget.reset();
+  }
+
+  function addDonor(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const donor: Donor = {
+      id: crypto.randomUUID(),
+      name: String(form.get("name")).trim(),
+      bloodGroup: form.get("bloodGroup") as BloodGroup,
+      area: String(form.get("area")).trim(),
+      contact: String(form.get("contact")).trim(),
+    };
+    setDonors((items) => [donor, ...items]);
+    event.currentTarget.reset();
   }
 
   return (
-    <main>
-      <section className="relative overflow-hidden">
-        <div className="absolute -right-36 -top-32 size-[32rem] rounded-full bg-red-100/70 blur-3xl dark:bg-red-950/30" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 md:grid-cols-[1.1fr_0.9fr] md:px-8 md:py-24">
+    <main className="min-h-screen">
+      <header className="border-b border-[var(--border)] bg-[var(--card)]">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 md:px-8">
+          <a href="#top" className="flex items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-xl bg-red-700 text-white"><Droplets size={22} /></span>
+            <span><strong className="block text-base">Khoon Connect</strong><span className="text-xs text-[var(--muted-foreground)]">Har boond, waqt par</span></span>
+          </a>
+          <span className="hidden items-center gap-2 text-sm text-[var(--muted-foreground)] sm:flex"><span className="size-2 rounded-full bg-emerald-500" /> Local mode</span>
+        </div>
+      </header>
+
+      <div id="top" className="mx-auto max-w-6xl px-5 py-9 md:px-8 md:py-12">
+        <div className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-red-100 bg-white/80 px-3 py-1.5 text-xs font-semibold text-red-800 dark:border-red-900 dark:bg-stone-900 dark:text-red-200">
-              <span className="size-2 animate-pulse rounded-full bg-red-600" />
-              Blood donor coordination for Peshawar
-            </div>
-            <h1 className="max-w-3xl text-5xl font-bold leading-[1.06] tracking-tight sm:text-6xl">
-              Every drop,
-              <span className="block text-red-700">right on time.</span>
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-[var(--muted-foreground)]">
-              A calmer, smarter way to connect patients with blood donors. One
-              request, compatible donors, and an agent that keeps coordinating.
-            </p>
-            <p className="mt-3 text-sm font-medium text-stone-700 dark:text-stone-300">
-              Har boond, waqt par — every drop, on time.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/login"
-                className="inline-flex h-12 items-center gap-2 rounded-xl bg-red-700 px-5 text-sm font-semibold text-white shadow-lg shadow-red-900/15 transition hover:bg-red-800"
-              >
-                Coordinator login <ArrowRight size={17} />
-              </Link>
-              <Link
-                href="/signup"
-                className="inline-flex h-12 items-center rounded-xl border border-[var(--border)] bg-[var(--card)] px-5 text-sm font-semibold hover:bg-[var(--muted)]"
-              >
-                Become a donor
-              </Link>
-              <Link
-                href="/login?demo=1"
-                className="inline-flex h-12 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-red-800 hover:bg-red-50 dark:text-red-200 dark:hover:bg-red-950"
-              >
-                <Droplets size={17} /> Try the demo
-              </Link>
-            </div>
-            <p className="mt-4 text-xs text-[var(--muted-foreground)]">
-              Demo login requires the local demo coordinator account to be seeded.
-            </p>
+            <p className="text-sm font-semibold text-red-700">Peshawar donor coordination</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">A little help, right on time.</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-[var(--muted-foreground)]">Post a blood request or add yourself as a donor. Your entries stay in this browser.</p>
           </div>
-          <div className="relative mx-auto w-full max-w-md">
-            <div className="absolute -inset-4 rounded-[2.5rem] bg-gradient-to-br from-red-100 to-orange-50 dark:from-red-950/40 dark:to-stone-900" />
-            <div className="relative rounded-[2rem] border border-white/70 bg-white p-6 shadow-2xl shadow-red-950/10 dark:border-stone-700 dark:bg-stone-900">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Urgent request</p>
-                  <h2 className="mt-1 text-xl font-bold">B− blood needed</h2>
-                </div>
-                <span className="grid size-12 place-items-center rounded-2xl bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200">
-                  <Droplets size={24} />
-                </span>
-              </div>
-              <div className="mt-5 space-y-3 rounded-2xl bg-[var(--muted)] p-4 text-sm">
-                <p className="flex items-center gap-2"><MapPin size={16} className="text-red-700" /> Lady Reading Hospital</p>
-                <p className="flex items-center gap-2"><Clock3 size={16} className="text-red-700" /> Needed tomorrow by 10:00 am</p>
-              </div>
-              <div className="mt-5 flex items-center justify-between">
-                <div>
-                  <p className="text-2xl font-bold">2 / 3</p>
-                  <p className="text-xs text-[var(--muted-foreground)]">units confirmed</p>
-                </div>
-                <div className="flex -space-x-2">
-                  {["A", "S", "M"].map((initial, index) => (
-                    <span key={initial} className={`grid size-9 place-items-center rounded-full border-2 border-white text-xs font-bold text-white dark:border-stone-900 ${index === 0 ? "bg-rose-700" : index === 1 ? "bg-orange-600" : "bg-teal-700"}`}>{initial}</span>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-4 h-2 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800">
-                <div className="h-full w-2/3 rounded-full bg-red-600" />
-              </div>
-              <div className="mt-4 flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300">
-                <Radio size={14} /> Agent is coordinating the next donor
-              </div>
-            </div>
+          <div className="flex gap-3">
+            <div className="min-w-32 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><p className="text-xs text-[var(--muted-foreground)]">Open requests</p><p className="mt-1 text-2xl font-bold">{openCount}</p></div>
+            <div className="min-w-32 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><p className="text-xs text-[var(--muted-foreground)]">Local donors</p><p className="mt-1 text-2xl font-bold">{donors.length}</p></div>
           </div>
         </div>
-      </section>
 
-      <section className="border-y border-[var(--border)] bg-[var(--card)]">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 divide-y divide-[var(--border)] px-5 py-3 sm:grid-cols-3 sm:divide-x sm:divide-y-0 md:px-8">
-          {[
-            { label: "Registered donors", value: statsReady ? stats.donors.toLocaleString() : "—" },
-            { label: "Requests fulfilled", value: statsReady ? stats.fulfilled.toLocaleString() : "—" },
-            { label: "Average time to confirm", value: statsReady && stats.avg_minutes_to_confirm > 0 ? `${Math.round(stats.avg_minutes_to_confirm)} min` : "—" },
-          ].map((stat) => (
-            <div key={stat.label} className="px-6 py-5 text-center first:pl-0 last:pr-0">
-              <p className="text-2xl font-bold">{stat.value}</p>
-              <p className="mt-1 text-xs text-[var(--muted-foreground)]">{stat.label}{!statsReady ? " · live data unavailable" : ""}</p>
-            </div>
-          ))}
+        <div className="mb-5 flex gap-2 border-b border-[var(--border)]">
+          <button onClick={() => setTab("requests")} className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold ${tab === "requests" ? "border-red-700 text-red-700" : "border-transparent text-[var(--muted-foreground)]"}`}><Activity size={16} /> Blood requests</button>
+          <button onClick={() => setTab("donors")} className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold ${tab === "donors" ? "border-red-700 text-red-700" : "border-transparent text-[var(--muted-foreground)]"}`}><Users size={16} /> Donors</button>
         </div>
-      </section>
 
-      <section className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-20">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-red-700">From message to match</p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Coordination that keeps moving</h2>
-          <p className="mt-3 text-[var(--muted-foreground)]">No more chasing replies across group chats. The agent handles the follow-up while coordinators stay in control.</p>
-        </div>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {steps.map(({ number, title, detail, icon: Icon }) => (
-            <div key={number} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold tracking-widest text-red-700">{number}</span>
-                <Icon className="text-red-700" size={20} />
-              </div>
-              <h3 className="mt-5 font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--muted-foreground)]">{detail}</p>
-            </div>
-          ))}
-        </div>
-        <p className="mt-8 text-center text-sm font-semibold text-stone-700 dark:text-stone-200">
-          LLM for language, deterministic rules for medical safety.
-        </p>
-      </section>
+        {tab === "requests" ? (
+          <div className="grid gap-5 lg:grid-cols-[0.85fr_1.15fr]">
+            <section className="h-fit rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-sm">
+              <h2 className="flex items-center gap-2 font-semibold"><Plus size={18} className="text-red-700" /> Post a blood request</h2>
+              <form onSubmit={addRequest} className="mt-5 space-y-3">
+                <label className="block text-xs font-medium">Patient or contact name<input required name="patient" className={`${fieldClass} mt-1.5`} placeholder="Name" /></label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-xs font-medium">Blood group<select name="bloodGroup" className={`${fieldClass} mt-1.5`}>{groups.map((group) => <option key={group}>{group}</option>)}</select></label>
+                  <label className="block text-xs font-medium">Units needed<input required name="units" type="number" min="1" max="10" defaultValue="1" className={`${fieldClass} mt-1.5`} /></label>
+                </div>
+                <label className="block text-xs font-medium">Hospital or area<input required name="hospital" className={`${fieldClass} mt-1.5`} placeholder="e.g. Lady Reading Hospital" /></label>
+                <label className="block text-xs font-medium">Phone number<input required name="contact" type="tel" className={`${fieldClass} mt-1.5`} placeholder="Contact number" /></label>
+                <button className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white transition hover:bg-red-800"><Plus size={16} /> Save request on this device</button>
+              </form>
+            </section>
+            <section className="space-y-3">
+              <h2 className="font-semibold">Recent requests</h2>
+              {!requests.length ? <div className="grid min-h-52 place-items-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--card)] p-8 text-center"><div><span className="mx-auto grid size-11 place-items-center rounded-full bg-red-50 text-red-700"><Heart size={20} /></span><p className="mt-3 font-semibold">No requests yet</p><p className="mt-1 text-sm text-[var(--muted-foreground)]">New requests will appear here.</p></div></div> : requests.map((item) => (
+                <article key={item.id} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+                  <div className="flex items-start justify-between gap-4"><div><div className="flex flex-wrap items-center gap-2"><span className="rounded-lg bg-red-50 px-2.5 py-1 text-sm font-bold text-red-800">{item.bloodGroup}</span><span className="text-xs text-[var(--muted-foreground)]">{item.units} {item.units === 1 ? "unit" : "units"}</span>{item.fulfilled && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">Fulfilled</span>}</div><h3 className="mt-3 font-semibold">{item.patient}</h3><p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--muted-foreground)]"><MapPin size={14} />{item.hospital}</p><a href={`tel:${item.contact}`} className="mt-2 inline-block text-sm font-medium text-red-700">{item.contact}</a><p className="mt-2 text-xs text-[var(--muted-foreground)]">Added {new Date(item.createdAt).toLocaleDateString()}</p></div>
+                    <div className="flex gap-1"><button title={item.fulfilled ? "Mark open" : "Mark fulfilled"} onClick={() => setRequests((all) => all.map((r) => r.id === item.id ? { ...r, fulfilled: !r.fulfilled } : r))} className="grid size-9 place-items-center rounded-lg text-emerald-700 hover:bg-emerald-50"><Check size={17} /></button><button title="Delete request" onClick={() => setRequests((all) => all.filter((r) => r.id !== item.id))} className="grid size-9 place-items-center rounded-lg text-[var(--muted-foreground)] hover:bg-red-50 hover:text-red-700"><Trash2 size={16} /></button></div>
+                  </div>
+                </article>
+              ))}
+            </section>
+          </div>
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-[0.85fr_1.15fr]">
+            <section className="h-fit rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-sm">
+              <h2 className="flex items-center gap-2 font-semibold"><Plus size={18} className="text-red-700" /> Register as a donor</h2>
+              <form onSubmit={addDonor} className="mt-5 space-y-3">
+                <label className="block text-xs font-medium">Your name<input required name="name" className={`${fieldClass} mt-1.5`} placeholder="Full name" /></label>
+                <label className="block text-xs font-medium">Blood group<select name="bloodGroup" className={`${fieldClass} mt-1.5`}>{groups.map((group) => <option key={group}>{group}</option>)}</select></label>
+                <label className="block text-xs font-medium">Area<input required name="area" className={`${fieldClass} mt-1.5`} placeholder="e.g. University Town" /></label>
+                <label className="block text-xs font-medium">Phone number<input required name="contact" type="tel" className={`${fieldClass} mt-1.5`} placeholder="Contact number" /></label>
+                <button className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white transition hover:bg-red-800"><Plus size={16} /> Save donor on this device</button>
+              </form>
+            </section>
+            <section className="space-y-3">
+              <h2 className="font-semibold">Donor list</h2>
+              {!donors.length ? <div className="grid min-h-52 place-items-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--card)] p-8 text-center"><div><span className="mx-auto grid size-11 place-items-center rounded-full bg-red-50 text-red-700"><Users size={20} /></span><p className="mt-3 font-semibold">No donors yet</p><p className="mt-1 text-sm text-[var(--muted-foreground)]">Add a donor to start your local directory.</p></div></div> : donors.map((donor) => (
+                <article key={donor.id} className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm"><div className="flex items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 font-bold text-red-800">{donor.bloodGroup}</span><div><h3 className="font-semibold">{donor.name}</h3><p className="mt-1 flex items-center gap-1 text-sm text-[var(--muted-foreground)]"><MapPin size={13} />{donor.area}</p><a href={`tel:${donor.contact}`} className="mt-1 inline-block text-sm text-red-700">{donor.contact}</a></div></div><button title="Remove donor" onClick={() => setDonors((all) => all.filter((d) => d.id !== donor.id))} className="grid size-9 shrink-0 place-items-center rounded-lg text-[var(--muted-foreground)] hover:bg-red-50 hover:text-red-700"><Trash2 size={16} /></button></article>
+              ))}
+            </section>
+          </div>
+        )}
 
-      <footer className="border-t border-[var(--border)] bg-[var(--card)] px-5 py-6 text-center text-xs text-[var(--muted-foreground)]">
-        Khoon Connect · Peshawar, Pakistan · Built for timely, respectful donor coordination.
-      </footer>
+        <footer className="mt-8 flex flex-wrap items-center justify-center gap-2 border-t border-[var(--border)] pt-5 text-center text-xs text-[var(--muted-foreground)]"><ArrowDownToLine size={14} /> Saved only in this browser. Clearing browser data removes these entries. Use this demo for coordination practice, not medical advice.</footer>
+      </div>
     </main>
   );
 }
