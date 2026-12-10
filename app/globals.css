@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --background: #faf9f7;
+  --foreground: #211d1d;
+  --card: #ffffff;
+  --muted: #f3f1ef;
+  --muted-foreground: #716b68;
+  --border: #e8e4e1;
+  --primary: #b91c1c;
+  --primary-foreground: #ffffff;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #171414;
+  --foreground: #f5f1ee;
+  --card: #211d1d;
+  --muted: #2b2525;
+  --muted-foreground: #aaa09b;
+  --border: #393131;
+  --primary: #ef4444;
+  --primary-foreground: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: #fecaca;
+  color: #7f1d1d;
+}
+
+.leaflet-container {
+  z-index: 0;
+  font: inherit;
+}
