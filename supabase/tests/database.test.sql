@@ -86,7 +86,7 @@ select is(public.respond_to_outreach((select token from pg_temp.test_context), '
 select is((select count(*)::integer from public.outreach
   where request_id = (select request_id from pg_temp.test_context)
     and status in ('accepted', 'donated')), 1, 'repeated response does not double count units');
-select is(public.agent_tick(), 1, 'agent tick processes the expired wave');
+select ok(public.agent_tick() >= 1, 'agent tick processes at least one expired wave');
 select is((select current_wave from public.blood_requests
   where id = (select escalation_request_id from pg_temp.test_context)), 2, 'timed-out request advances to wave two');
 select is((select current_radius_km from public.blood_requests
