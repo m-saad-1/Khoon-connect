@@ -174,11 +174,9 @@ The core app always works with simulator messages. To add Twilio:
 
 ## Vercel deployment (local-only demo)
 
-The simple home screen works without Supabase, credentials, API keys, or another backend. Import `m-saad-1/khoon-connect` in Vercel and deploy with the detected Next.js framework settings. Requests and donor entries are saved in the visitor's browser using `localStorage`; they are private to that browser and are not shared between people or devices. Clearing browser data removes them. Do not use this local-only demo to coordinate real medical care.
+The full demo workspace on the home screen works without Supabase, credentials, API keys, or another backend. Import `m-saad-1/khoon-connect` in Vercel and deploy with the detected Next.js framework settings. Dashboard, blood requests, donor matching, simulated replies, donation outcomes, recurring patients, and demo settings are saved in the visitor's browser using `localStorage`; they are private to that browser and are not shared between people or devices. Clearing browser data removes them. Sample records are fictional, and the demo does not contact donors or verify donor eligibility.
 
 The other coordinator routes and the full workflow described above still require Supabase. To use those features, follow the full-feature deployment steps below.
-
-## Full-feature deployment (Supabase)
 
 ## Full-feature deployment (Supabase)
 

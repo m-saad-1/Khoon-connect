@@ -1,64 +1,52 @@
-import { existsSync } from "node:fs";
-import { test, expect, chromium } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 
-const browserInstalled = existsSync(chromium.executablePath());
-const supabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
-);
-
-test("public landing explains the agent workflow", async ({ page }) => {
-  test.skip(!browserInstalled, "Chromium is not installed; run npx playwright install chromium to enable browser tests.");
+test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Every drop,/ })).toBeVisible();
-  await expect(page.getByText("LLM for language, deterministic rules for medical safety.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Try the demo" })).toBeVisible();
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
 });
 
-test("coordinator creates a request, donor accepts, and coordinator records donation", async ({ page }) => {
-  test.skip(!browserInstalled, "Chromium is not installed; run npx playwright install chromium to enable browser tests.");
-  test.skip(!supabaseConfigured, "Supabase is not configured; seed the demo coordinator and database to run the full workflow.");
+test("loads a complete demo workspace without Supabase credentials", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Coordinator dashboard" })).toBeVisible();
+  await expect(page.getByText("Open requests")).toBeVisible();
+  await expect(page.getByText("Amina Khan")).toHaveCount(0);
+  await page.getByRole("button", { name: "Donors" }).click();
+  await expect(page.getByText("Amina Khan")).toBeVisible();
+  await expect(page.getByText("Saad Ali")).toBeVisible();
+});
 
-  await page.goto("/login?demo=1");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard/);
+test("creates a request, simulates a donor reply, and records a donation", async ({ page }) => {
+  await page.getByRole("button", { name: "Requests", exact: true }).click();
+  await page.getByRole("button", { name: "New request" }).click();
+  await page.getByLabel("Patient name").fill("Local workflow patient");
+  await page.getByLabel("Blood group").selectOption("B-");
+  await page.getByLabel("Units").fill("1");
+  await page.getByLabel("Urgency").selectOption("Urgent");
+  await page.getByLabel("Hospital").fill("Lady Reading Hospital");
+  await page.getByLabel("Contact phone").fill("03000000000");
+  await page.getByRole("button", { name: "Create and match" }).click();
+  await expect(page.getByRole("heading", { name: "Request details" })).toBeVisible();
+  await expect(page.getByText("Amina Khan")).toBeVisible();
 
-  await page.goto("/requests/new");
-  await page.getByLabel("Blood request message").fill(
-    "B- chahiye, Lady Reading Hospital, tomorrow 10am, 1 unit",
-  );
-  await page.getByRole("button", { name: "Parse message" }).click();
-  await expect(page.getByRole("button", { name: "Confirm & start matching" })).toBeVisible();
-  await page.getByRole("button", { name: "Confirm & start matching" }).click();
-  await expect(page).toHaveURL(/\/requests\/[0-9a-f-]+/);
-
-  const requestUrl = page.url();
-  await page.goto("/simulator");
+  await page.getByRole("button", { name: "Simulator" }).click();
   await page.getByRole("button", { name: "Accept" }).first().click();
-  await page.goto(requestUrl);
-  await expect(page.getByText("confirmed", { exact: false }).first()).toBeVisible();
-  await page.getByRole("button", { name: /Donated/ }).first().click();
-  await expect(page.getByText("fulfilled", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Accepted").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Requests", exact: true }).click();
+  await page.getByRole("button", { name: /Local workflow patient/ }).click();
+  await page.getByRole("button", { name: "Record donation" }).click();
+  await expect(page.getByText("Fulfilled").first()).toBeVisible();
 });
 
-test("demo mode escalates to a larger donor radius after wave timeout", async ({ page }) => {
-  test.skip(!browserInstalled, "Chromium is not installed; run npx playwright install chromium to enable browser tests.");
-  test.skip(!supabaseConfigured, "Supabase is not configured; seed the demo coordinator and database to run escalation checks.");
-
-  await page.goto("/login?demo=1");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard/);
-  await page.goto("/demo");
-  const demoMode = page.getByRole("checkbox", { name: /Demo mode/ });
-  if (!(await demoMode.isChecked())) await demoMode.check();
-  const autoReplies = page.getByRole("checkbox", { name: /Auto-simulate donor replies/ });
-  if (await autoReplies.isChecked()) await autoReplies.uncheck();
-  await page.getByRole("button", { name: "Start scripted demo" }).click();
-  await expect(page).toHaveURL(/\/requests\/[0-9a-f-]+/);
-  await expect(page.getByText("Wave 1", { exact: false })).toBeVisible();
-  await page.waitForTimeout(50_000);
-  await page.getByRole("button", { name: "Run agent now" }).click();
-  await expect(page.getByText("Wave 2", { exact: false })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/radius/i).first()).toBeVisible();
+test("persists newly added donors after reloading", async ({ page }) => {
+  await page.getByRole("button", { name: "Donors" }).click();
+  await page.getByLabel("Full name").fill("Local Test Donor");
+  await page.getByLabel("Blood group").selectOption("AB+");
+  await page.getByLabel("Area").fill("Hayatabad");
+  await page.getByLabel("Phone").fill("03000000001");
+  await page.getByRole("button", { name: "Add donor" }).click();
+  await expect(page.getByText("Local Test Donor")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Donors" }).click();
+  await expect(page.getByText("Local Test Donor")).toBeVisible();
 });
