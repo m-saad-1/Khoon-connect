@@ -63,6 +63,8 @@ The UI is data-driven and the repository does not include fabricated dashboard s
 
 Requirements: Node.js 20.12+ (tested with Node 24), npm, and Docker Desktop (or a Docker-compatible runtime) for local Supabase.
 
+On Windows PowerShell, if script execution policy blocks `npm.ps1` or `npx.ps1`, use the corresponding `npm.cmd` and `npx.cmd` commands.
+
 1. Install dependencies:
    ```powershell
    npm install
