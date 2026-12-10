@@ -172,7 +172,17 @@ The core app always works with simulator messages. To add Twilio:
 2. Enqueue only messages explicitly marked `channel = 'whatsapp'` after confirming consent and your WhatsApp templates.
 3. Review and apply `supabase/optional/enable_whatsapp_dispatch.sql` to schedule dispatch. This optional cron is intentionally not in the core migrations.
 
-## Deployment
+## Vercel deployment without a separate backend host
+
+This repository is a Next.js app and can be deployed directly from GitHub to Vercel. Vercel builds and hosts the Next.js pages and `/api/*` route handlers together, so you do not need to deploy a separate Node/Express API service.
+
+For a frontend preview, import `m-saad-1/khoon-connect` in Vercel and deploy with the detected Next.js framework settings. The project builds without environment variables. The public landing page and UI render, while database-backed features show their “connect Supabase” states and cannot sign in, save requests, or load live donor data.
+
+For the complete app, connect the Vercel deployment to an already hosted Supabase project by setting `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and the server-only `SUPABASE_SECRET_KEY` in Vercel’s project environment variables. Apply the database migrations to that Supabase project as described below. This uses Supabase as a managed database/auth service; no separate app backend server or Supabase Edge Function deployment is required for the core UI. The intake API uses its deterministic parser if the optional `agent-intake` function is not deployed. WhatsApp dispatch and LLM parsing remain optional integrations.
+
+Set `NEXT_PUBLIC_APP_URL` to the Vercel deployment origin when using response links. Never expose `SUPABASE_SECRET_KEY` or any Twilio credential as a `NEXT_PUBLIC_*` variable. Redeploy after changing environment variables.
+
+## Full-feature deployment (Supabase)
 
 1. Create a Supabase project and configure the publishable key, secret key, coordinator invite code, and `settings.app_url`.
 2. Link and push migrations:
