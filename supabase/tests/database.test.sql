@@ -1,6 +1,6 @@
 begin;
 set search_path = public, extensions;
-select plan(20);
+select plan(21);
 
 select is(public.compatible_groups('O-'::public.blood_group)::text, '{O-}', 'O- receives only O-');
 select is(public.compatible_groups('O+'::public.blood_group)::text, '{O+,O-}', 'O+ receives O+ and O-');
@@ -20,13 +20,16 @@ select ok(not has_function_privilege('anon', 'public.agent_tick()', 'execute'), 
 create temporary table test_context (
   request_id uuid,
   token text,
-  escalation_request_id uuid
+  escalation_request_id uuid,
+  contacted_donor_id uuid,
+  eligible_donor_id uuid
 ) on commit drop;
 
 do $$
 declare
   v_hospital uuid;
   v_donor uuid;
+  v_eligible_donor uuid;
   v_request uuid;
   v_escalation_request uuid;
   v_token text := repeat('a', 48);
@@ -47,7 +50,7 @@ begin
   ) values (
     'Escalation Donor', '+923000009992', 'B-', current_date - interval '30 years', 65, 'Test Area',
     'SRID=4326;POINT(71.5715 34.0089)', null, true, 0.8
-  );
+  ) returning id into v_eligible_donor;
   insert into public.blood_requests (
     hospital_id, blood_group, units_needed, urgency, needed_by, status, parsed_by
   ) values (v_hospital, 'B-'::public.blood_group, 1, 'critical', pg_catalog.now() + interval '4 hours', 'outreach', 'form')
@@ -73,14 +76,20 @@ begin
   );
   insert into public.messages (donor_id, request_id, channel, body, language, status, sent_at)
   values (v_donor, v_escalation_request, 'simulator', 'Initial test wave', 'en', 'sent', pg_catalog.now());
-  insert into pg_temp.test_context (request_id, token, escalation_request_id)
-  values (v_request, v_token, v_escalation_request);
+  insert into pg_temp.test_context (
+    request_id, token, escalation_request_id, contacted_donor_id, eligible_donor_id
+  ) values (v_request, v_token, v_escalation_request, v_donor, v_eligible_donor);
 end;
 $$;
 
-select is((select count(*)::integer from public.rank_donors(
-  (select request_id from pg_temp.test_context), 5, 8
-)), 0, 'rank_donors excludes donors already contacted for this request');
+select ok(exists (
+  select 1 from public.rank_donors((select request_id from pg_temp.test_context), 5, 100)
+  where donor_id = (select eligible_donor_id from pg_temp.test_context)
+), 'rank_donors includes a nearby compatible, eligible donor');
+select ok(not exists (
+  select 1 from public.rank_donors((select request_id from pg_temp.test_context), 5, 100)
+  where donor_id = (select contacted_donor_id from pg_temp.test_context)
+), 'rank_donors excludes donors already contacted for this request');
 select is(public.respond_to_outreach((select token from pg_temp.test_context), 'accept') ->> 'state', 'confirmed', 'first acceptance confirms the one-unit request');
 select is(public.respond_to_outreach((select token from pg_temp.test_context), 'accept') ->> 'state', 'filled', 'second click returns current request state');
 select is((select count(*)::integer from public.outreach
