@@ -1,0 +1,1 @@
+export const haversine=(a:{lat:number;lng:number},b:{lat:number;lng:number}):number=>{const rad=(x:number)=>x*Math.PI/180;const dl=rad(b.lat-a.lat),dn=rad(b.lng-a.lng);const q=Math.sin(dl/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dn/2)**2;return 6371*2*Math.atan2(Math.sqrt(q),Math.sqrt(1-q));};
