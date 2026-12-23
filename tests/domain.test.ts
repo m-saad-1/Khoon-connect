@@ -1,127 +1,38 @@
-import { describe, expect, it } from "vitest";
-import {
-  BLOOD_COMPATIBILITY,
-  BLOOD_GROUPS,
-  compatibleDonorGroups,
-} from "@/lib/domain";
-import { getDonorEligibility, isCompatible } from "@/lib/eligibility";
-import { parseIntakeRules } from "@/lib/intake";
-import { createDonorMessage } from "@/lib/messages";
-import { haversineKm, scoreDonor } from "@/lib/scoring";
+import {describe,it,expect} from 'vitest';
+import {BLOOD_GROUPS} from '../src/domain/types';
+import {compatibleGroups} from '../src/domain/compatibility';
+import {createSeed} from '../src/data/seed';
+import {eligibility,ageOn,quietHours} from '../src/domain/eligibility';
+import {addDays,addMinutes,pktISO} from '../src/domain/time';
+import {rank,sortRanked} from '../src/domain/ranking';
+import {TRANSITIONS,transition} from '../src/domain/stateMachine';
+import {createRequest,step,respondToOutreach,markDonation} from '../src/domain/engine';
+import {planRotation,rotationDiff} from '../src/domain/rotation';
+import {parseIntake} from '../src/domain/intake';
+import {readJSON,validateState} from '../src/data/localStore';
 
-describe("red-cell compatibility", () => {
-  it("matches the complete recipient-to-donor compatibility table", () => {
-    expect(compatibleDonorGroups("O-")).toEqual(["O-"]);
-    expect(compatibleDonorGroups("O+")).toEqual(["O+", "O-"]);
-    expect(compatibleDonorGroups("A-")).toEqual(["A-", "O-"]);
-    expect(compatibleDonorGroups("A+")).toEqual(["A+", "A-", "O+", "O-"]);
-    expect(compatibleDonorGroups("B-")).toEqual(["B-", "O-"]);
-    expect(compatibleDonorGroups("B+")).toEqual(["B+", "B-", "O+", "O-"]);
-    expect(compatibleDonorGroups("AB-")).toEqual(["AB-", "A-", "B-", "O-"]);
-    expect(compatibleDonorGroups("AB+")).toEqual([...BLOOD_GROUPS]);
-    expect(Object.keys(BLOOD_COMPATIBILITY)).toHaveLength(8);
-  });
+const NOW=pktISO(2026,12,23,10,30);
+const base=()=>createSeed(187,NOW);
+const request=(s=base(),units=2)=>createRequest(s,{patientId:null,requesterName:'Test family',hospitalId:'lrh',bloodGroup:'B-',unitsNeeded:units,neededBy:addMinutes(NOW,300),rawText:null,parsedBy:'form'});
+describe('seed data',()=>{it('contains complete hospitals, patients, donors, history and B-compatible coverage',()=>{const s=base();expect(s.hospitals).toHaveLength(5);expect(s.patients).toHaveLength(6);expect(s.donors).toHaveLength(60);expect(s.events.length).toBeGreaterThanOrEqual(30);expect(s.requests.some(r=>r.status==='outreach')).toBe(true);for(const g of BLOOD_GROUPS)expect(s.donors.filter(d=>d.bloodGroup===g).length).toBeGreaterThanOrEqual(4);expect(s.donors.filter(d=>['B-','O-'].includes(d.bloodGroup)&&Math.abs(d.lat-34.0078)<.08&&Math.abs(d.lng-71.5727)<.08).length).toBeGreaterThanOrEqual(6);});});
+describe('compatibility',()=>{it('covers all recipient groups exact first',()=>{expect(Object.keys(BLOOD_GROUPS).length).toBe(8);for(const g of BLOOD_GROUPS)expect(compatibleGroups(g)[0]).toBe(g);expect(compatibleGroups('AB+')).toHaveLength(8);expect(compatibleGroups('O-')).toEqual(['O-']);});});
+describe('eligibility',()=>{it('checks day 89 and 90',()=>{const s=base(),r=request(s),d=s.donors[1];d.lastDonationAt=addDays(NOW,-89);expect(eligibility(d,r,s,NOW)).toMatch(/Donated/);d.lastDonationAt=addDays(NOW,-90);expect(eligibility(d,r,s,NOW)).toBeNull();});it('checks age and weight boundaries',()=>{const s=base(),r=request(s),d=s.donors[1];for(const [age,ok] of [[17,false],[18,true],[60,true],[61,false]] as const){d.dateOfBirth=pktISO(2026-age,12,22,10);expect(ageOn(d.dateOfBirth,NOW)).toBe(age);expect(eligibility(d,r,s,NOW)===null).toBe(ok);}d.dateOfBirth=pktISO(1990,1,1,10);d.weightKg=49;expect(eligibility(d,r,s,NOW)).toMatch(/Weight/);d.weightKg=50;expect(eligibility(d,r,s,NOW)).toBeNull();});it('checks availability, cooldown and same request',()=>{const s=base(),r=request(s),d=s.donors[1];s.outreach=[];d.isAvailable=false;expect(eligibility(d,r,s,NOW)).toMatch(/Unavailable/);d.isAvailable=true;r.urgency='urgent';s.outreach.push({id:'x',requestId:'other',donorId:d.id,wave:1,status:'sent',score:0,reason:'',token:'x',plannedReply:null,sentAt:addDays(NOW,-6),respondedAt:null});expect(eligibility(d,r,s,NOW)).toMatch(/Contacted/);s.outreach[0].sentAt=addDays(NOW,-7);expect(eligibility(d,r,s,NOW)).toBeNull();s.outreach[0].sentAt=addDays(NOW,-6);r.urgency='critical';expect(eligibility(d,r,s,NOW)).toBeNull();s.outreach[0].requestId=r.id;expect(eligibility(d,r,s,NOW)).toMatch(/Already/);});it('checks quiet-hour boundaries',()=>{for(const [h,m,expected] of [[21,59,false],[22,0,true],[7,59,true],[8,0,false]] as const)expect(quietHours(pktISO(2026,12,23,h,m))).toBe(expected);});});
+describe('ranking',()=>{it('scores exact, distance, reliability, rest and freshness',()=>{const s=base(),r=request(s),d=s.donors[1],h=s.hospitals[0];d.lat=h.lat;d.lng=h.lng;d.bloodGroup='B-';d.reliability=1;d.lastDonationAt=addDays(NOW,-180);s.outreach=[];const score=rank(d,r,s,NOW,5);expect(score.score).toBe(100);expect(score.reason).toMatch(/Exact B-/);expect(score.reason).toMatch(/0.0 km/);});it('sorts score then distance then name',()=>{const s=base(),r=request(s);const a=rank(s.donors[1],r,s,NOW,5);const b={...a,distanceKm:a.distanceKm+1};expect([b,a].sort(sortRanked)[0]).toBe(a);});});
+describe('state machine',()=>{it('accepts only listed transitions',()=>{for(const from of Object.keys(TRANSITIONS) as (keyof typeof TRANSITIONS)[])for(const to of Object.keys(TRANSITIONS) as (keyof typeof TRANSITIONS)[]){if(TRANSITIONS[from].includes(to))expect(transition(from,to)).toBe(to);else expect(()=>transition(from,to)).toThrow();}});});
+describe('engine',()=>{it.each([1,2,3,4])('caps wave size for %i units',units=>{const s=base();const r=request(s,units);const next=step(s,NOW).state;expect(next.outreach.filter(o=>o.requestId===r.id)).toHaveLength(Math.min(units*3,8));});it('times out, continues or widens, and reaches human help',()=>{let s=base();s.settings.scenario='nobody_replies';const r=request(s);s=step(s,NOW).state;expect(s.requests.find(x=>x.id===r.id)?.currentWave).toBe(1);s=step(s,addMinutes(NOW,11)).state;expect(s.outreach.some(o=>o.status==='no_response')).toBe(true);expect(s.requests.find(x=>x.id===r.id)?.currentWave).toBe(2);for(let i=0;i<20&&s.requests.find(x=>x.id===r.id)?.status==='outreach';i++)s=step(s,addMinutes(s.clock.nowISO,11)).state;expect(['needs_human','expired']).toContain(s.requests.find(x=>x.id===r.id)?.status);});it('confirm cancels pending, double accept is idempotent, donation fulfills',()=>{let s=base();const r=request(s,1);s=step(s,NOW).state;const o=s.outreach.find(x=>x.requestId===r.id)!;s=respondToOutreach(s,o.id,'accepted').state;expect(s.requests.find(x=>x.id===r.id)?.status).toBe('confirmed');expect(s.outreach.filter(x=>x.requestId===r.id&&x.status==='cancelled')).toHaveLength(2);expect(s.messages.some(x=>x.kind==='cancelled')).toBe(true);expect(respondToOutreach(s,o.id,'accepted').result).toBe('already answered');s=markDonation(s,o.id,'donated');expect(s.requests.find(x=>x.id===r.id)?.status).toBe('fulfilled');});it('no-show reopens and expiry works',()=>{let s=base();const r=request(s,1);s=step(s,NOW).state;const o=s.outreach.find(x=>x.requestId===r.id)!;s=respondToOutreach(s,o.id,'accepted').state;s=markDonation(s,o.id,'no_show');expect(['outreach','needs_human']).toContain(s.requests.find(x=>x.id===r.id)?.status);const other=request(s);s=step(s,addMinutes(NOW,301)).state;expect(s.requests.find(x=>x.id===other.id)?.status).toBe('expired');});it('delays non-critical requests at night',()=>{const s=base();s.clock.nowISO=pktISO(2026,12,23,22);const r=createRequest(s,{patientId:null,requesterName:'Test',hospitalId:'lrh',bloodGroup:'B-',unitsNeeded:1,neededBy:addDays(s.clock.nowISO,2),rawText:null,parsedBy:'form'});const next=step(s,s.clock.nowISO).state;expect(next.requests.find(x=>x.id===r.id)?.delayedUntil).toBeTruthy();expect(next.events[0].title).toBe('Quiet hours delay');});it('is deterministic with the same seed and inputs',()=>{const run=()=>{const s=base();request(s);return step(s,NOW).state.events;};expect(run()).toEqual(run());});});
+describe('rotation',()=>{it('flags risk and never reassigns within 90 days',()=>{const s=base();const slots=planRotation(s.patients[0],s.donors,NOW);expect(slots.length).toBeGreaterThan(0);const byDonor=new Map<string,string[]>();for(const slot of slots)for(const id of [slot.primaryDonorId,...slot.backupDonorIds].filter((x):x is string=>!!x)){const dates=byDonor.get(id)??[];expect(dates.every(x=>Math.abs((Date.parse(x)-Date.parse(slot.scheduledFor))/86400000)>=90)).toBe(true);byDonor.set(id,[...dates,slot.scheduledFor]);}expect(planRotation(s.patients[0],[],NOW).every(x=>x.status==='at_risk')).toBe(true);expect(rotationDiff(slots,slots)).toMatch(/^0 /);});});
+describe('confirmed reminders',()=>{it('sends one reminder and keeps an overdue confirmed request',()=>{let s=base();const r=request(s,1);s=step(s,NOW).state;const o=s.outreach.find(x=>x.requestId===r.id)!;s=respondToOutreach(s,o.id,'accepted').state;s=step(s,addMinutes(r.neededBy,-20)).state;expect(s.messages.filter(m=>m.requestId===r.id&&m.kind==='reminder')).toHaveLength(1);s=step(s,addMinutes(r.neededBy,-10)).state;expect(s.messages.filter(m=>m.requestId===r.id&&m.kind==='reminder')).toHaveLength(1);s=step(s,addMinutes(r.neededBy,1)).state;expect(s.requests.find(x=>x.id===r.id)?.status).toBe('confirmed');});});
+describe('intake',()=>{it.each([
+ ['B- chahiye, Lady Reading Hospital, kal subah 10 baje, 2 bottles','B-',2,'lrh',1,10],
+ ['urgent O positive 1 unit HMC aaj shaam 6 baje','O+',1,'hmc',0,18],
+ ['Need AB neg blood at KTH tomorrow 9am 3 units','AB-',3,'kth',1,9],
+ ['A+ do bottle northwest general aaj raat 8 baje','A+',2,'nwgh',0,20],
+ ['b manfi 1 bag lrh kal','B-',1,'lrh',1,10],
+ ['A+ 2 units fatimid foundation parson dopahar','A+',2,'fatimid',2,12]
+ ] as const)('parses %s',(text,group,units,hospital,offset,hour)=>{const p=parseIntake(text,NOW);expect(p.bloodGroup).toBe(group);expect(p.units).toBe(units);expect(p.hospitalId).toBe(hospital);expect(p.neededBy).toBeTruthy();const expectedDay=23+offset;expect(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Karachi',day:'numeric'}).format(new Date(p.neededBy!))).toBe(String(expectedDay));if(!text.endsWith('kal'))expect(Number(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Karachi',hour:'numeric',hourCycle:'h23'}).format(new Date(p.neededBy!)))).toBe(hour);});it('warns for bare group and garbage',()=>{expect(parseIntake('O chahiye LRH aaj',NOW).warnings).toContain('Blood group sign is missing');const p=parseIntake('blood chahiye',NOW);expect(p.warnings.join()).toMatch(/Blood group/);expect(p.warnings.join()).toMatch(/Hospital/);expect(p.warnings.join()).toMatch(/Time/);expect(()=>parseIntake('\u0000 #$% nonsense',NOW)).not.toThrow();});});
+describe('persistence',()=>{it('recovers corrupt JSON and rejects invalid imports',()=>{expect(readJSON('{bad').state).toBeNull();expect(readJSON('{bad').notice).toMatch(/damaged/);expect(()=>validateState({schemaVersion:1})).toThrow();expect(readJSON(JSON.stringify(base())).state?.donors).toHaveLength(60);expect(readJSON(JSON.stringify({...base(),schemaVersion:0})).state?.schemaVersion).toBe(1);});});
 
-  it("rejects incompatible donors and recognizes O-negative as universal red-cell donor", () => {
-    expect(isCompatible("B+", "O-")).toBe(true);
-    expect(isCompatible("B+", "A+")).toBe(false);
-    expect(isCompatible("AB+", "A-")).toBe(true);
-  });
-});
 
-describe("donor eligibility", () => {
-  const now = new Date("2026-12-10T12:00:00.000Z");
-  const base = {
-    dateOfBirth: "1990-06-15",
-    weightKg: 55,
-    lastDonationAt: "2026-09-10T12:00:00.000Z",
-    isAvailable: true,
-  };
 
-  it("enforces the full 90-day donation interval and permits the critical anti-spam exception", () => {
-    expect(getDonorEligibility({ ...base, lastDonationAt: "2026-09-12T12:00:00.000Z" }, now).eligible).toBe(false);
-    expect(getDonorEligibility({
-      ...base,
-      lastContactedAt: "2026-12-08T12:00:00.000Z",
-    }, now, "urgent").eligible).toBe(false);
-    expect(getDonorEligibility({
-      ...base,
-      lastContactedAt: "2026-12-08T12:00:00.000Z",
-    }, now, "critical").eligible).toBe(true);
-  });
 
-  it("enforces age, weight, availability, and reports days to eligibility", () => {
-    const underage = getDonorEligibility({ ...base, dateOfBirth: "2010-01-01" }, now);
-    expect(underage.reasons).toContain("Must be at least 18 years old");
-    expect(getDonorEligibility({ ...base, weightKg: 49 }, now).eligible).toBe(false);
-    expect(getDonorEligibility({ ...base, isAvailable: false }, now).eligible).toBe(false);
-    const recovering = getDonorEligibility({ ...base, lastDonationAt: "2026-10-01T12:00:00.000Z" }, now);
-    expect(recovering.daysUntilEligible).toBeGreaterThan(0);
-  });
-});
 
-describe("request intake parser", () => {
-  it("parses Roman Urdu and does not mistake the unit count for the time", () => {
-    const result = parseIntakeRules(
-      "B- chahiye, Lady Reading Hospital, kal subah 10 baje, 2 bottles",
-    );
-    expect(result.blood_group).toBe("B-");
-    expect(result.units_needed).toBe(2);
-    expect(result.hospital_name).toBe("Lady Reading Hospital");
-    expect(result.parsed_by).toBe("rules");
-    expect(new Date(result.needed_by).getUTCHours()).toBe(5);
-  });
-
-  it.each([
-    ["B neg", "B-"],
-    ["b manfi", "B-"],
-    ["A positive", "A+"],
-    ["AB-", "AB-"],
-  ])("recognizes %s", (groupText, expected) => {
-    const result = parseIntakeRules(`${groupText} blood at LRH tomorrow, 1 unit`);
-    expect(result.blood_group).toBe(expected);
-    expect(result.hospital_name).toBe("Lady Reading Hospital");
-  });
-
-  it("requires a recognized blood group and hospital", () => {
-    expect(() => parseIntakeRules("Need blood tomorrow")).toThrow("valid blood group");
-    expect(() => parseIntakeRules("B+ needed at an unknown hospital")).toThrow("recognized Peshawar hospital");
-  });
-});
-
-describe("donor ranking and message templates", () => {
-  it("ranks exact matches ahead of compatible matches at equal distance and history", () => {
-    const exact = scoreDonor({
-      donorGroup: "B+",
-      recipientGroup: "B+",
-      distanceKm: 5,
-      reliability: 0.5,
-      daysSinceDonation: 180,
-      daysSinceContact: null,
-    });
-    const compatible = scoreDonor({
-      donorGroup: "O+",
-      recipientGroup: "B+",
-      distanceKm: 5,
-      reliability: 0.5,
-      daysSinceDonation: 180,
-      daysSinceContact: null,
-    });
-    expect(exact.score).toBeGreaterThan(compatible.score);
-    expect(exact.score).toBeLessThanOrEqual(100);
-    expect(exact.reason).toContain("exact blood-group match");
-  });
-
-  it("computes city-scale distances and includes response links in both templates", () => {
-    expect(haversineKm({ latitude: 34.0, longitude: 71.5 }, { latitude: 34.01, longitude: 71.5 })).toBeGreaterThan(1);
-    const input = {
-      firstName: "Ahmed",
-      bloodGroup: "B-" as const,
-      hospitalName: "Lady Reading Hospital",
-      neededBy: "2026-12-11T05:00:00.000Z",
-      responseLink: "https://example.test/r/token",
-    };
-    expect(createDonorMessage({ ...input, language: "en" })).toContain(input.responseLink);
-    expect(createDonorMessage({ ...input, language: "ur" })).toContain(input.responseLink);
-  });
-});
