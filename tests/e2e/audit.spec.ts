@@ -9,6 +9,7 @@ test('two tabs, public response, offline refresh, mobile, dark mode and reset',a
  await page.evaluate(async()=>{await navigator.serviceWorker.ready;await new Promise(resolve=>setTimeout(resolve,1200));});
  await context.setOffline(true);await page.goto('/overview');await expect(page.getByRole('heading',{name:'Coordinator overview'})).toBeVisible();await expect(page.getByText(/Map tiles unavailable offline/)).toBeVisible();await page.reload();await expect(page.getByRole('heading',{name:'Coordinator overview'})).toBeVisible();
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ await page.getByRole('button',{name:'Open navigation'}).click();await expect(page.getByRole('button',{name:'Close navigation'})).toHaveAttribute('aria-expanded','true');await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();await page.getByRole('button',{name:'Close navigation'}).click();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
  await page.emulateMedia({colorScheme:'dark'});expect(await page.evaluate(()=>getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(29, 23, 23)');
  await page.getByRole('button',{name:'Reset demo'}).click();await page.getByRole('button',{name:'Confirm'}).click();await expect(page.getByRole('heading',{name:/A blood donor is closer/})).toBeVisible();expect(errors).toEqual([]);
 });

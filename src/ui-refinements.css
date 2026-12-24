@@ -1,0 +1,287 @@
+/* Focused layout and navigation refinements. */
+.site-header {
+  box-shadow: 0 8px 24px #43231b08;
+}
+
+.header-tool {
+  gap: .45rem;
+}
+
+.header-tool svg {
+  flex: none;
+}
+
+.home .hero {
+  background: radial-gradient(circle at 83% 45%, #ffd5cf 0, #ffe9e6 23%, transparent 43%), linear-gradient(120deg, #fff 50%, #fff4f1);
+  box-shadow: 0 18px 45px #8a2e1910;
+}
+
+.home .hero h1 {
+  max-width: 610px;
+  text-wrap: balance;
+}
+
+.home .hero .actions {
+  margin: 1.4rem 0 1rem;
+}
+
+.home .hero .principle {
+  margin: 0;
+}
+
+.home .hero > div:first-child > p:not(.principle) {
+  font-size: 1.06rem;
+  max-width: 525px;
+}
+
+.home .hero-art {
+  min-height: 280px;
+  gap: 1rem;
+}
+
+.home .hero-art svg {
+  width: 138px;
+  height: 138px;
+  padding: 28px;
+  border-radius: 50%;
+  background: #fff8f6;
+  border: 1px solid #ecc7c0;
+  box-shadow: 0 16px 36px #902a261c;
+}
+
+.home .hero-art span {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.home-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 2.5rem;
+}
+
+.home-stats .card {
+  min-width: 0;
+  margin-bottom: 0;
+  padding: 1.4rem 1.5rem;
+}
+
+.home-stats .card svg {
+  width: 22px;
+  height: 22px;
+}
+
+.home-stats strong {
+  line-height: 1.1;
+  margin-top: .25rem;
+}
+
+.section-intro {
+  margin: 2.5rem 0 1.1rem;
+}
+
+.section-intro h2 {
+  margin: .35rem 0 .25rem;
+  font-size: clamp(1.45rem, 2.5vw, 1.8rem);
+  letter-spacing: -.025em;
+}
+
+.section-intro p {
+  margin: 0;
+}
+
+.eyebrow {
+  color: #a21c1c;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.steps .card {
+  animation: none;
+  margin-bottom: 0;
+  min-height: 82px;
+  background: #fff;
+}
+
+.steps b {
+  flex: none;
+}
+
+.home .cards.three .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 0;
+}
+
+.home .cards.three .card h3 {
+  margin: .9rem 0 .2rem;
+}
+
+.home .cards.three .card p {
+  margin-top: .2rem;
+}
+
+.home .cards.three .card .btn {
+  margin-top: auto;
+}
+
+@media (max-width: 1000px) {
+  .home-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: .75rem;
+    align-items: end;
+  }
+
+  .toolbar .tabs {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .toolbar .tabs button {
+    min-height: 42px;
+    padding: .5rem .3rem;
+    font-size: .82rem;
+  }
+
+  .toolbar label {
+    min-width: 0;
+    margin-bottom: 0;
+  }
+
+  .site-header {
+    gap: .65rem;
+    padding: .65rem .75rem;
+  }
+
+  .site-header nav.open {
+    gap: .2rem;
+    padding: .35rem;
+    border: 1px solid #eadfda;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 28px #43231b12;
+  }
+
+  .site-header nav a {
+    padding: .7rem .85rem;
+  }
+
+  .menu-button {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    color: #9e1b1b;
+    background: #fff4f1;
+  }
+
+  .header-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42px 42px;
+    gap: .5rem;
+    margin-left: 0;
+  }
+
+  .header-actions select {
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+  }
+
+  .header-actions .header-tool {
+    min-width: 0;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+  }
+
+  .header-tool span {
+    display: none;
+  }
+
+  .home .hero {
+    padding: 1.4rem;
+  }
+
+  .home .hero h1 {
+    font-size: clamp(2rem, 9vw, 2.7rem);
+  }
+
+  .home .hero .actions .btn {
+    flex: 1 1 170px;
+  }
+
+  .home-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .7rem;
+    margin-bottom: 2rem;
+  }
+
+  .home-stats .card {
+    padding: 1rem;
+  }
+
+  .home-stats .card:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .section-intro {
+    margin-top: 2rem;
+  }
+
+  .steps {
+    gap: .7rem;
+  }
+
+  .steps .card {
+    min-height: 92px;
+  }
+}
+
+@media (max-width: 390px) {
+  .home .hero .actions .btn {
+    flex-basis: 100%;
+  }
+
+  .steps .card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .home .hero {
+    background: radial-gradient(circle at 83% 45%, #653130 0, #472424 25%, transparent 48%), linear-gradient(120deg, #2a2222, #3b2525);
+  }
+
+  .home .hero-art svg {
+    background: #3b2525;
+    border-color: #774343;
+  }
+
+  .steps .card,
+  .site-header nav.open {
+    background: #2a2222;
+    border-color: #574646;
+  }
+
+  .menu-button {
+    background: #3b2525;
+    color: #ffd5d2;
+  }
+
+  .eyebrow {
+    color: #ffaaa2;
+  }
+}
